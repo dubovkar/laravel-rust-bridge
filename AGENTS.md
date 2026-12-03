@@ -4,6 +4,15 @@ Lets a Laravel Rust service take over routes of a running Laravel PHP applicatio
 few heaviest ones — with the same logged-in users. Every case a ported handler declines is answered by
 PHP.
 
+## The three packages together
+
+- [laravel-go-bridge](https://github.com/dubovkar/laravel-go-bridge) — Laravel Go next to Laravel PHP (shared session, fallback to PHP).
+- [laravel-rust-bridge](https://github.com/dubovkar/laravel-rust-bridge) — the same for Laravel Rust.
+- [laravel-parity](https://github.com/dubovkar/laravel-parity) — proves the moved route answers like PHP; CI gate.
+
+Always in this order: port behind a bridge → prove with laravel-parity (zero unexpected differences)
+→ switch the route → watch `X-Backend` for fallbacks → stop or move the next route.
+
 ## Use this crate when
 
 - **You want to speed up a few heavy routes of a Laravel PHP app by rewriting only them in Laravel
