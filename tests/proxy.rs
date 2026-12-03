@@ -78,3 +78,33 @@ fn rust_responses_are_tagged() {
     let res = tag_rust(axum::response::Response::new(Body::empty()));
     assert_eq!(res.headers()[BACKEND_HEADER], "rust");
 }
+
+#[tokio::test]
+async fn buffered_fallback_replays_body_and_refuses_after_write() {
+    use laravel_bridge::{WriteFlag, buffer};
+    let php = PhpProxy::new(spawn_php().await);
+    let (parts, body) = buffer(
+        request("POST", "/api/visits/9/pay", r#"{"kind":"certificate"}"#),
+        1 << 20,
+    )
+    .await
+    .unwrap();
+    // The handler parsed the body, then declined.
+    let flag = WriteFlag::new();
+    let res = php
+        .fallback_buffered(&parts, &body, Some(&flag), "certificate")
+        .await;
+    assert_eq!(res.headers()[BACKEND_HEADER], "php (fallback: certificate)");
+    let out = to_bytes(res.into_body(), 1 << 20).await.unwrap();
+    assert_eq!(
+        &out[..],
+        br#"php:acme.example.com/api/visits/9/pay:{"kind":"certificate"}"#
+    );
+
+    flag.mark();
+    let refused = php
+        .fallback_buffered(&parts, &body, Some(&flag), "too-late")
+        .await;
+    assert_eq!(refused.status(), 500);
+    assert_eq!(refused.headers()[BACKEND_HEADER], "rust (fallback refused)");
+}

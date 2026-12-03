@@ -10,25 +10,37 @@
 //! - [`Sessions`] reads Laravel PHP sessions (file, redis, database drivers)
 //!   and `SessionGuard` logins — read-only by design.
 //! - [`PhpProxy`] (feature `proxy`, default) forwards everything not ported
-//!   yet to PHP, and lets a ported handler hand a request back.
+//!   yet to PHP, and lets a ported handler hand a request back — including
+//!   write requests ([`buffer`] + `fallback_buffered`), refused once a
+//!   [`WriteFlag`] is marked.
+//! - [`Encrypter::verify_csrf`] checks CSRF like Laravel PHP.
+//! - `PhpCache` (feature `redis`) invalidates Laravel PHP cache keys and tags.
 //!
 //! Unofficial community crate, not affiliated with the Laravel team. The Go
 //! counterpart is `laravel-go-bridge`; pair either with `laravel-parity` to
 //! prove each ported endpoint answers like the PHP original.
 
+mod cache;
+mod csrf;
 mod encrypter;
 #[cfg(feature = "proxy")]
 mod proxy;
 mod session;
 mod unserialize;
+mod writes;
 
+#[cfg(feature = "redis")]
+pub use cache::PhpCache;
+pub use cache::tagged_key;
+pub use csrf::STATUS_PAGE_EXPIRED;
 pub use encrypter::{Cipher, Encrypter};
 #[cfg(feature = "proxy")]
-pub use proxy::{BACKEND_HEADER, PhpProxy, tag_rust};
+pub use proxy::{BACKEND_HEADER, PhpProxy, buffer, tag_rust, write_guard};
 #[cfg(feature = "redis")]
 pub use session::RedisStore;
 pub use session::{DatabaseStore, FileStore, Session, Sessions, Store, login_key};
 pub use unserialize::{Key, Value, unserialize};
+pub use writes::{WriteFlag, is_write_sql};
 
 /// Errors returned by the bridge.
 #[derive(Debug, thiserror::Error)]

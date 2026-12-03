@@ -38,6 +38,7 @@ percent-encoding = "2"
 subtle = "2"
 thiserror = "2"
 axum = { version = "0.8", default-features = false, optional = true }
+bytes = "1"
 reqwest = { version = "0.12", default-features = false, optional = true }
 redis = { version = "0.32", default-features = false, features = ["tokio-comp", "aio"], optional = true }
 
@@ -45,4 +46,5 @@ redis = { version = "0.32", default-features = false, features = ["tokio-comp", 
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net"] }
 axum = { version = "0.8", default-features = false, features = ["tokio", "http1"] }
 tempfile = "3"
+futures-util = "0.3"
 percent-encoding = "2"

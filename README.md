@@ -1,30 +1,49 @@
 # laravel-rust-bridge
 
-Run **Laravel PHP and [Laravel Rust](https://laravel.com/rust) side by side** and move your
-application to Rust one endpoint at a time — same domain, same frontend, same logged-in users.
+**Move only your heaviest Laravel routes to [Laravel Rust](https://laravel.com/rust)** — the report
+that takes seconds, the schedule grid, the search — and keep the rest of the application on Laravel
+PHP. Same domain, same frontend, same logged-in users. When you are ready, the same crate lets you
+migrate the whole app route by route.
 
 > **Work in progress — not ready for production.** The API may change before 0.1 is tagged.
 > Unofficial community crate, not affiliated with the Laravel team.
 
 ## What problem it solves
 
-Rewriting a Laravel PHP application in one go is risky: months of parallel work, a big-bang switch
-and no way back. The safer path is the *strangler fig* pattern — put the new backend in front, serve
-the endpoints you have already ported, and pass everything else to the old application. With Laravel
-that needs three things, which this crate provides:
+Most Laravel apps are fast enough everywhere except a few routes that build big responses or crunch
+data in PHP. Rewriting the whole app for them makes no sense. This crate lets you rewrite **just those
+routes** in Rust:
 
-1. **Shared login.** Users keep logging in through Laravel PHP. The Rust side reads the same
-   encrypted session cookie with your `APP_KEY` and the same session store, so it knows who the user
-   is — no second login, no changes to the PHP app.
-2. **Everything not ported yet goes to PHP.** `PhpProxy` forwards requests unchanged (method, path,
-   query, headers, body, original `Host` for tenancy by domain) and returns PHP's response, cookies
-   included. Register it as your Laravel Rust fallback route.
-3. **A safe way out.** A ported handler that meets a case it does not support yet calls
-   `PhpProxy::fallback(req, "reason")`, and PHP answers instead — the user never notices.
+1. **Shared login.** Users keep logging in through Laravel PHP. Rust reads the same encrypted session
+   cookie with your `APP_KEY` and the same session store, so it knows who the user is.
+2. **One origin.** nginx sends the chosen paths to the Rust service; everything else stays on PHP.
+3. **A safe way out.** A ported handler that meets a case it does not support yet hands the request
+   back to PHP (`PhpProxy::fallback` / `fallback_buffered`) — write requests included, with the body
+   replayed intact; a hand-back after Rust already wrote data is refused (`WriteFlag`).
+4. **PHP stays consistent.** CSRF is verified like Laravel (`Encrypter::verify_csrf`), and PHP cache
+   keys/tags are invalidated after Rust writes (`PhpCache`).
+
+In our own benchmark (2 vCPU staging, ~12,000 patients) a day-schedule endpoint ported to Laravel Rust
+went from 222 ms to 26 ms median, and from 1.2 s to 133 ms under 10 concurrent users, with responses
+verified identical to PHP.
 
 Pair it with [laravel-parity](https://github.com/dubovkar/laravel-parity) to prove each ported
 endpoint returns the same responses as the PHP original. The Go counterpart is
 [laravel-go-bridge](https://github.com/dubovkar/laravel-go-bridge).
+
+## Two ways to use it
+
+**A. Offload selected routes (recommended start).** nginx routes a handful of paths to the Rust
+service; the Rust handlers authenticate users from the PHP session and hand anything they decline
+back to PHP.
+
+```nginx
+location = /api/calendar/data { proxy_pass http://rust_app; proxy_set_header Host $host; }
+location / { try_files $uri /index.php?$query_string; }
+```
+
+**B. Migrate the whole app.** Put the Rust app in front of everything with `PhpProxy` as the fallback
+route and move routes over one by one.
 
 ## Features
 
@@ -85,6 +104,12 @@ async fn search(req: Request) -> Response {
     tag_rust(json(&results))
 }
 ```
+
+## For AI agents
+
+Start with [AGENTS.md](AGENTS.md) and the skill
+[`.agents/skills/port-laravel-route-to-rust`](.agents/skills/port-laravel-route-to-rust/SKILL.md);
+[llms.txt](llms.txt) is the machine-readable index.
 
 ## Migration workflow
 

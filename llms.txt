@@ -1,0 +1,20 @@
+# laravel-rust-bridge
+
+> Run Laravel PHP and Laravel Rust side by side and move only the heaviest routes (or eventually the whole app) to Rust: read Laravel PHP sessions and cookies, verify CSRF like Laravel, hand declined requests back to PHP (write requests included), and invalidate PHP cache entries after Rust writes.
+
+Use it to speed up slow routes of a Laravel PHP application by rewriting just those routes in Laravel Rust, without changing URLs, cookies or login. Pair it with laravel-parity to prove each ported route answers exactly like the PHP original.
+
+## Docs
+
+- [AGENTS.md](https://github.com/dubovkar/laravel-rust-bridge/blob/main/AGENTS.md): modes, rules, decision table and recipes for AI agents
+- [Skill: port a Laravel route to Rust](https://github.com/dubovkar/laravel-rust-bridge/blob/main/.agents/skills/port-laravel-route-to-rust/SKILL.md): step-by-step procedure
+- [README.md](https://github.com/dubovkar/laravel-rust-bridge/blob/main/README.md): overview and usage
+- [docs/DESIGN.md](https://github.com/dubovkar/laravel-rust-bridge/blob/main/docs/DESIGN.md): design and compatibility details
+
+## Optional
+
+- [src/proxy.rs](https://github.com/dubovkar/laravel-rust-bridge/blob/main/src/proxy.rs): PhpProxy, buffer, fallback_buffered, write_guard
+- [src/session.rs](https://github.com/dubovkar/laravel-rust-bridge/blob/main/src/session.rs): session stores and SessionGuard logins
+- [src/csrf.rs](https://github.com/dubovkar/laravel-rust-bridge/blob/main/src/csrf.rs): CSRF verification
+- [src/cache.rs](https://github.com/dubovkar/laravel-rust-bridge/blob/main/src/cache.rs): PHP cache invalidation
+- [laravel-parity](https://github.com/dubovkar/laravel-parity): compare PHP and Rust responses

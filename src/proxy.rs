@@ -1,6 +1,9 @@
 //! Forwarding requests to the Laravel PHP application.
 
-use axum::body::{Body, to_bytes};
+use axum::body::{Body, Bytes, to_bytes};
+use axum::http::request::Parts;
+
+use crate::WriteFlag;
 use axum::extract::Request;
 use axum::http::{HeaderName, HeaderValue};
 use axum::response::Response;
@@ -73,8 +76,38 @@ impl PhpProxy {
     }
 
     /// Hands a request a ported handler declined back to PHP, tagged
-    /// `x-backend: php (fallback: <reason>)`.
+    /// `x-backend: php (fallback: <reason>)`. Use it when the handler has
+    /// not read the body yet; otherwise use [`PhpProxy::fallback_buffered`].
     pub async fn fallback(&self, req: Request, reason: &str) -> Response {
+        self.send(req, &format!("php (fallback: {reason})")).await
+    }
+
+    /// Hands a request back to PHP after the handler buffered its body with
+    /// [`buffer`] — required for POST/PUT/PATCH/DELETE handlers that parse
+    /// the body before deciding. Refused with 500 when `writes` is marked:
+    /// PHP would perform the same action a second time.
+    pub async fn fallback_buffered(
+        &self,
+        parts: &Parts,
+        body: &Bytes,
+        writes: Option<&WriteFlag>,
+        reason: &str,
+    ) -> Response {
+        if writes.is_some_and(WriteFlag::is_marked) {
+            let mut r = status(500, r#"{"message":"Server Error"}"#);
+            r.headers_mut()
+                .insert("content-type", HeaderValue::from_static("application/json"));
+            r.headers_mut().insert(
+                HeaderName::from_static(BACKEND_HEADER),
+                HeaderValue::from_static("rust (fallback refused)"),
+            );
+            return r;
+        }
+        let mut req = Request::new(Body::from(body.clone()));
+        *req.method_mut() = parts.method.clone();
+        *req.uri_mut() = parts.uri.clone();
+        *req.version_mut() = parts.version;
+        *req.headers_mut() = parts.headers.clone();
         self.send(req, &format!("php (fallback: {reason})")).await
     }
 
@@ -125,6 +158,28 @@ fn status(code: u16, msg: &str) -> Response {
     *r.status_mut() =
         axum::http::StatusCode::from_u16(code).unwrap_or(axum::http::StatusCode::BAD_GATEWAY);
     r
+}
+
+/// Splits a request into its parts and the fully buffered body (up to
+/// `limit` bytes), so a handler can parse the body and still hand the
+/// original request to PHP with [`PhpProxy::fallback_buffered`].
+pub async fn buffer(req: Request, limit: usize) -> Result<(Parts, Bytes), Response> {
+    let (parts, body) = req.into_parts();
+    match to_bytes(body, limit).await {
+        Ok(b) => Ok((parts, b)),
+        Err(_) => Err(status(413, "request body too large")),
+    }
+}
+
+/// axum middleware that puts a fresh [`WriteFlag`] into the request
+/// extensions, so handlers can take `Extension<WriteFlag>`:
+///
+/// ```ignore
+/// router.layer(axum::middleware::from_fn(laravel_bridge::write_guard))
+/// ```
+pub async fn write_guard(mut req: Request, next: axum::middleware::Next) -> Response {
+    req.extensions_mut().insert(WriteFlag::new());
+    next.run(req).await
 }
 
 /// Tags a response produced by the Rust side (`x-backend: rust`), so
