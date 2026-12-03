@@ -1,0 +1,48 @@
+[package]
+name = "laravel-rust-bridge"
+version = "0.1.0-dev"
+edition = "2024"
+rust-version = "1.85"
+license = "MIT"
+description = "Run Laravel PHP and Laravel Rust side by side: read Laravel PHP cookies and sessions, hand requests back to PHP, migrate endpoint by endpoint."
+repository = "https://github.com/dubovkar/laravel-rust-bridge"
+readme = "README.md"
+keywords = ["laravel", "migration", "session", "php", "axum"]
+categories = ["web-programming", "authentication"]
+publish = false
+
+[lib]
+name = "laravel_bridge"
+
+[features]
+default = ["proxy"]
+# PhpProxy: forward requests to the Laravel PHP app (reqwest + axum types).
+proxy = ["dep:reqwest", "dep:axum"]
+# RedisStore for the "redis" session driver.
+redis = ["dep:redis"]
+# HTTPS upstreams for PhpProxy.
+rustls = ["reqwest?/rustls-tls"]
+
+[dependencies]
+aes = "0.8"
+cbc = { version = "0.1", features = ["alloc"] }
+aes-gcm = "0.10"
+hmac = "0.12"
+sha1 = "0.10"
+sha2 = "0.10"
+base64 = "0.22"
+hex = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+percent-encoding = "2"
+subtle = "2"
+thiserror = "2"
+axum = { version = "0.8", default-features = false, optional = true }
+reqwest = { version = "0.12", default-features = false, optional = true }
+redis = { version = "0.32", default-features = false, features = ["tokio-comp", "aio"], optional = true }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net"] }
+axum = { version = "0.8", default-features = false, features = ["tokio", "http1"] }
+tempfile = "3"
+percent-encoding = "2"
